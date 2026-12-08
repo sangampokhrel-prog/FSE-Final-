@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flight Finder</title>
+
+    <style>
+        body {
+            background: #eef3f8;
+            color: #17283a;
+            font-family: Arial, sans-serif;
+            margin: 0;
+        }
+
+        main {
+            max-width: 760px;
+            margin: 32px auto;
+            padding: 0 16px;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .card {
+            background: white;
+            border: 1px solid #d4dee8;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 12px;
+        }
+
+        .card h2, .card p {
+            margin: 0 0 8px;
+        }
+
+        button, select, input {
+            font: inherit;
+            padding: 8px;
+            border: 1px solid #71859a;
+            border-radius: 5px;
+        }
+
+        button {
+            background: white;
+            cursor: pointer;
+        }
+
+        .primary, button[aria-pressed="true"] {
+            background: #174b88;
+            color: white;
+        }
+
+        .discount {
+            color: #176538;
+        }
+
+        dialog {
+            width: min(360px, calc(100% - 64px));
+            border: 1px solid #71859a;
+            border-radius: 8px;
+            padding: 20px;
+        }
+
+        dialog::backdrop {
+            background: rgba(0, 0, 0, 0.4);
+        }
+
+        form label, form input, form select {
+            display: block;
+        }
+
+        form input, form select {
+            box-sizing: border-box;
+            width: 100%;
+            margin: 4px 0 12px;
+        }
+
+        li {
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Flight Finder</h1>
+        <p>Compare sample flights by price, discount and rating.</p>
+
+        <div class="controls">
+            <button type="button" data-filter="all" aria-pressed="true">All Flights</button>
+            <button type="button" data-filter="affordable" aria-pressed="false">Affordable</button>
+            <button type="button" data-filter="discount" aria-pressed="false">Discounts</button>
+
+            <label for="sort">Sort by</label>
+            <select id="sort">
+                <option value="default">Default</option>
+                <option value="low">Price: Low to High</option>
+                <option value="high">Price: High to Low</option>
+                <option value="rating">Highest Rated</option>
+            </select>
+        </div>
+
+        <p id="result-count" role="status"></p>
+        <div id="flight-list"></div>
+
+        <h2>My Bookings</h2>
+        <p id="booking-status" role="status">No demo bookings yet.</p>
+        <ul id="booking-list"></ul>
+
+        <dialog id="booking-dialog" aria-labelledby="booking-title">
+            <h2 id="booking-title">Book a Flight</h2>
+            <p id="selected-flight"></p>
+            <p>This is a demo booking.</p>
+
+            <form id="booking-form">
+                <label for="passenger-name">Passenger name</label>
+                <input id="passenger-name" required>
+
+                <label for="passenger-count">Number of passengers</label>
+                <select id="passenger-count">
+                    <option>1</option>
+                    <option>2</option>
+                    <option>3</option>
+                    <option>4</option>
+                    <option>5</option>
+                </select>
+
+                <p id="booking-total" aria-live="polite"></p>
+                <button type="submit" class="primary">Confirm Demo Booking</button>
+                <button type="button" id="cancel-booking">Cancel</button>
+            </form>
+        </dialog>
+    </main>
+
+    <script>
+        const flights = [
+            {
+                airline: "Example Air", number: "EA 101", route: "Kathmandu to Delhi",
+                date: "20 Dec 2026", departure: "09:00", arrival: "10:30",
+                duration: "1 hr 45 min", baggage: "20 kg",
+                price: 16500, oldPrice: 20000, rating: 4.2
+            },
+            {
+                airline: "Skyline Air", number: "SA 202", route: "Kathmandu to Pokhara",
+                date: "21 Dec 2026", departure: "08:00", arrival: "08:25",
+                duration: "25 min", baggage: "15 kg",
+                price: 4800, oldPrice: 0, rating: 4.5
+            },
+            {
+                airline: "Summit Airways", number: "SU 303", route: "Kathmandu to Bangkok",
+                date: "22 Dec 2026", departure: "11:00", arrival: "15:30",
+                duration: "3 hr 15 min", baggage: "25 kg",
+                price: 32500, oldPrice: 38000, rating: 4.8
+            },
+            {
+                airline: "Valley Air", number: "VA 404", route: "Kathmandu to Biratnagar",
+                date: "23 Dec 2026", departure: "12:30", arrival: "13:10",
+                duration: "40 min", baggage: "15 kg",
+                price: 6200, oldPrice: 7500, rating: 4.1
+            },
+            {
+                airline: "Horizon Air", number: "HA 505", route: "Kathmandu to Dubai",
+                date: "24 Dec 2026", departure: "14:00", arrival: "16:55",
+                duration: "4 hr 40 min", baggage: "25 kg",
+                price: 41000, oldPrice: 0, rating: 4.6
+            }
+        ];
+
+        const filterButtons = document.querySelectorAll("[data-filter]");
+        const sortMenu = document.getElementById("sort");
+        const flightList = document.getElementById("flight-list");
+        const resultCount = document.getElementById("result-count");
+        const dialog = document.getElementById("booking-dialog");
+        const bookingForm = document.getElementById("booking-form");
+        const passengerName = document.getElementById("passenger-name");
+        const passengerCount = document.getElementById("passenger-count");
+        const bookingTotal = document.getElementById("booking-total");
+        const bookingList = document.getElementById("booking-list");
+        const bookingStatus = document.getElementById("booking-status");
+
+        let selectedFilter = "all";
+        let selectedFlight;
+
+        function formatPrice(price) {
+            return "NPR " + price.toLocaleString("en-US");
+        }
+
+        function showFlights() {
+            let results = flights.slice();
+
+            if (selectedFilter === "affordable") {
+                results = results.filter(flight => flight.price < 20000);
+            } else if (selectedFilter === "discount") {
+                results = results.filter(flight => flight.oldPrice > flight.price);
+            }
+
+            if (sortMenu.value === "low") {
+                results.sort((a, b) => a.price - b.price);
+            } else if (sortMenu.value === "high") {
+                results.sort((a, b) => b.price - a.price);
+            } else if (sortMenu.value === "rating") {
+                results.sort((a, b) => b.rating - a.rating);
+            }
+
+            resultCount.textContent = results.length + " flights found";
+            if (selectedFilter === "affordable") {
+                resultCount.textContent += " under NPR 20,000";
+            }
+            flightList.innerHTML = "";
+
+            for (const flight of results) {
+                const card = document.createElement("article");
+                card.className = "card";
+                card.innerHTML = `
+                    <h2>${flight.airline}</h2>
+                    <p>${flight.route} · ${flight.number}</p>
+                    <p>${flight.date} · Departs ${flight.departure} · Arrives ${flight.arrival} (local times)</p>
+                    <p>${flight.duration} · Direct · Economy</p>
+                    <p>Checked baggage: ${flight.baggage} per passenger</p>
+                    <p>Rating: ${flight.rating.toFixed(1)} / 5</p>
+                    <p><strong>${formatPrice(flight.price)}</strong> per passenger</p>
+                `;
+
+                if (flight.oldPrice > flight.price) {
+                    const discount = Math.round(
+                        (flight.oldPrice - flight.price) / flight.oldPrice * 100
+                    );
+                    card.innerHTML += `
+                        <p>Was <s>${formatPrice(flight.oldPrice)}</s>
+                        <strong class="discount">${discount}% off</strong></p>
+                    `;
+                }
+
+                const bookButton = document.createElement("button");
+                bookButton.type = "button";
+                bookButton.className = "primary";
+                bookButton.textContent = "Book Flight";
+                bookButton.addEventListener("click", function () {
+                    openBooking(flight);
+                });
+
+                card.appendChild(bookButton);
+                flightList.appendChild(card);
+            }
+        }
+
+        function updateTotal() {
+            const total = selectedFlight.price * Number(passengerCount.value);
+            bookingTotal.textContent = "Total: " + formatPrice(total);
+        }
+
+        function openBooking(flight) {
+            selectedFlight = flight;
+            bookingForm.reset();
+            passengerName.setCustomValidity("");
+            document.getElementById("selected-flight").textContent =
+                `${flight.airline} (${flight.number}) · ${flight.route} · ${flight.date} at ${flight.departure}`;
+            updateTotal();
+            dialog.showModal();
+        }
+
+        bookingForm.addEventListener("submit", function (event) {
+            event.preventDefault();
+
+            const name = passengerName.value.trim();
+            if (name === "") {
+                passengerName.setCustomValidity("Please enter a passenger name.");
+                passengerName.reportValidity();
+                return;
+            }
+
+            const count = Number(passengerCount.value);
+            const total = formatPrice(selectedFlight.price * count);
+            const reference = "DEMO-" + (bookingList.children.length + 1);
+
+            const booking = document.createElement("li");
+            booking.textContent =
+                `${reference} · ${name} · ${selectedFlight.number} · ${selectedFlight.route} · ${selectedFlight.date} at ${selectedFlight.departure} · Passengers: ${count} · Total: ${total}`;
+
+            bookingList.appendChild(booking);
+            dialog.close();
+            bookingStatus.textContent = "Demo booking confirmed: " + reference;
+            bookingStatus.scrollIntoView({ block: "nearest" });
+        });
+
+        for (const button of filterButtons) {
+            button.addEventListener("click", function () {
+                selectedFilter = button.dataset.filter;
+
+                for (const filterButton of filterButtons) {
+                    filterButton.setAttribute("aria-pressed", filterButton === button);
+                }
+
+                showFlights();
+            });
+        }
+
+        sortMenu.addEventListener("change", showFlights);
+        passengerCount.addEventListener("change", updateTotal);
+
+        passengerName.addEventListener("input", function () {
+            passengerName.setCustomValidity("");
+        });
+
+        document.getElementById("cancel-booking").addEventListener("click", function () {
+            dialog.close();
+        });
+
+        showFlights();
+    </script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+    body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #eef3f8;
+    color: #17283a;
+}
+
+main {
+    max-width: 760px;
+    margin: 40px auto;
+    padding: 0 16px;
+}
+
+.controls, .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.controls {
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 24px;
+}
+
+button, select {
+    font: inherit;
+    padding: 8px 10px;
+    border: 1px solid #71859a;
+    border-radius: 6px;
+    background: white;
+    color: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+button[aria-pressed="true"] {
+    background: #174b88;
+    color: white;
+}
+
+.card {
+    background: white;
+    border: 1px solid #d4dee8;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+}
+
+.card h2 {
+    font-size: 20px;
+    margin: 0 0 8px;
+}
+
+.card p {
+    margin: 6px 0;
+}
+
+.discount {
+    color: #176538;
+    font-weight: bold;
+}
